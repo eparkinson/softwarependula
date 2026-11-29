@@ -5,30 +5,30 @@ tags = [
     "data"
 ]
 date = "2026-11-29"
-description = "How MzansiData lets AI agents post to social media, publish content and spend money without asking me each time, and what keeps that safe. Framed by the research on levels of autonomy."
+description = "How AI agents can post to social media, publish content and spend money without per-action approval, and what keeps that safe. Framed by the research on levels of autonomy, with a small data publisher as the worked example."
 +++
 
-A month ago I wrote about [building a South African data site with an AI team](/post/mzansidata/). [MzansiData](https://mzansidata.co.za) turns public data into charts for a general reader. Since then most of the day-to-day work has moved off my desk: Claude agents now post to social media, publish content to the site and manage small budgets without asking me each time.
+An earlier post described [building a South African data site with an AI team](/post/mzansidata/). [MzansiData](https://mzansidata.co.za) turns public data into charts for a general reader. Since then most of its day-to-day work has moved to Claude agents: they post to social media, publish content to the site and manage small budgets without asking the owner each time.
 
-That only works if it's safe. This post is about how we automate those three things, and what stops each one going wrong. The frame is the research on levels of autonomy for AI agents. I first drew my own "pyramid of autonomy", then decided it was better to test published work in practice than to invent another scale.
+That only works if it's safe. This post looks at what the research on levels of autonomy says about letting agents act alone, where it needs filling in, and how social posting, publishing and spending can be automated safely. MzansiData is the worked example.
 
 # Levels describe the human, not the machine
 
-Most people know levels of autonomy from cars. [SAE J3016](https://www.sae.org/standards/content/j3016_202104/) defines six levels of driving automation, from 0 to 5, and a level applies to the feature that's switched on, not to the whole vehicle. The analogy breaks down for agents. Driving is one task, and the hand-over is a person taking the wheel within seconds. An agent team does many tasks with very different risks, and "taking over" can cost days.
+Most people know levels of autonomy from cars. [SAE J3016](https://www.sae.org/standards/content/j3016_202104/) defines six levels of driving automation, from 0 to 5, applied to the feature that's switched on, not the whole vehicle. The analogy breaks down for agents. Driving is one task, and the hand-over takes seconds. An agent team does many tasks with very different risks, and taking over can cost days.
 
-Older work from human factors fits better. [Parasuraman, Sheridan and Wickens (2000)](https://doi.org/10.1109/3468.844354) split automation into four functions: gathering information, analysing it, choosing a decision and carrying it out. Each can be automated to a different level, on a ten-step scale that goes back to [Sheridan and Verplank (1978)](https://ntrl.ntis.gov/NTRL/dashboard/searchResults/titleDetail/ADA057655.xhtml). That matched my experience. A wrong analysis that nobody publishes does no harm; a wrong post in public does.
+Older work from human factors fits better. [Parasuraman, Sheridan and Wickens (2000)](https://doi.org/10.1109/3468.844354) split automation into four functions: gathering information, analysing it, choosing a decision and carrying it out. Each can be automated to a different level, on a ten-step scale that goes back to [Sheridan and Verplank (1978)](https://ntrl.ntis.gov/NTRL/dashboard/searchResults/titleDetail/ADA057655.xhtml). The split matters because risk sits mostly in the last function: a wrong analysis that nobody publishes does no harm; a wrong post in public does.
 
-The framework we adopted is [Feng, McDonald and Zhang, "Levels of Autonomy for AI Agents"](https://arxiv.org/abs/2506.12469). It defines five levels by the role the user plays: Operator, Collaborator, Consultant, Approver and Observer. Two of its ideas shaped how we work: autonomy is a design decision, separate from capability, and a third party could issue "autonomy certificates" that cap the level an agent may run at.
+[Feng, McDonald and Zhang, "Levels of Autonomy for AI Agents"](https://arxiv.org/abs/2506.12469) brings this to agents. It defines five levels by the role the user plays: Operator, Collaborator, Consultant, Approver and Observer. Two of its ideas are central here: autonomy is a design decision, separate from capability, and a third party could issue "autonomy certificates" that cap the level an agent may run at.
 
 ```mermaid
 flowchart TD
     accTitle: Levels of autonomy as the human's role
-    accDescr: Five levels from Feng, McDonald and Zhang, each named for the human's role. L1 Operator: I drive, the agent helps when asked. L2 Collaborator: we work side by side. L3 Consultant: the agent leads and asks me for direction. L4 Approver: the agent asks me only about consequential actions; at MzansiData, items on the doubtful list. L5 Observer: the agent acts and I watch the logs; MzansiData's default stance. Outside the scale sits a hard ceiling of things that are always mine: secrets, payments, terms, IAM, production deploys and code merges.
-    l1["<b>L1 Operator</b><br/>I drive; the agent<br/>helps when asked"]
-    l2["<b>L2 Collaborator</b><br/>we work side by side"]
-    l3["<b>L3 Consultant</b><br/>the agent leads,<br/>asks me for direction"]
+    accDescr: Five levels from Feng, McDonald and Zhang, each named for the human's role. L1 Operator: the human drives, the agent helps when asked. L2 Collaborator: they work side by side. L3 Consultant: the agent leads and asks the human for direction. L4 Approver: the agent asks only about consequential actions; at MzansiData, items on the doubtful list. L5 Observer: the agent acts and the human watches the logs; MzansiData's default stance. Outside the scale sits a hard ceiling of things that always stay with the owner: secrets, payments, terms, IAM, production deploys and code merges.
+    l1["<b>L1 Operator</b><br/>the human drives;<br/>the agent helps when asked"]
+    l2["<b>L2 Collaborator</b><br/>side by side"]
+    l3["<b>L3 Consultant</b><br/>the agent leads,<br/>asks for direction"]
     l4["<b>L4 Approver</b><br/>the agent asks about<br/>consequential actions<br/>MzansiData: doubtful items"]
-    l5["<b>L5 Observer</b><br/>the agent acts;<br/>I watch the logs<br/>MzansiData: default stance"]
+    l5["<b>L5 Observer</b><br/>the agent acts;<br/>the human watches the logs<br/>MzansiData: default stance"]
     ceil["<b>Hard ceiling</b><br/>outside the scale:<br/>secrets, payments, terms,<br/>IAM, prod deploys,<br/>code merges"]
     l1 --> l2 --> l3 --> l4 --> l5
     l5 -.- ceil
@@ -40,28 +40,36 @@ flowchart TD
 
 *The five levels, named for the human's role. MzansiData runs at L5 by default, drops to L4 for doubtful items, and keeps a short list outside the scale altogether.*
 
-We don't label each agent with a level. I read the level as the intended role of the human in the whole system, a bit like a board: one default stance, L5, where the agents act within policy and I watch. Items on a short "doubtful" list come to me for a yes, which is L4 for those items alone. A few things sit outside the scale and are always mine. I can still dive into any detail I like; that doesn't count as dropping a level. Involvement the system demands of me does, and that turned out to be the most useful thing to measure.
+Because the levels describe the human, the level belongs to the system, not to each agent. A board is a useful picture: one default stance, with a short list of matters that come back to it. At MzansiData the default is L5: the agents act within policy and the owner watches. Items on a "doubtful" list need the owner's yes, which is L4 for those items alone. A few things sit outside the scale and never move up, whatever the evidence.
 
-# What L5 leaves out
+One distinction proved important: the owner diving into a detail by choice isn't dropping a level. Involvement the system *demands* is, and that turned out to be the most useful thing to measure.
 
-At L5 the paper gives the observer activity logs and an emergency off switch, and no other control. In practice that isn't enough. If I approve nothing up front and can only watch and pull the plug, the control has to come from somewhere else. For us it comes from two places: policy set beforehand and audit afterwards.
+# What L5 lacks
 
-The policy itself is one page: who decides what. The detail lives in linked documents, each with its own change rule. The operating model and the content calendar change with my OK in chat. Budgets and caps change only with the figure stated, and the change is recorded. Experiment pass marks are fixed when I approve the experiment. The year-1 goals change only with my agreement. The decision log has no change rule at all, because it's a record. A change to the policy needs my approval of the new text and a new version number; version 2.0 was approved on 29 November. Splitting it this way means a change to how posts are scheduled doesn't reopen the question of who may spend money.
+At L5 the paper gives the observer activity logs and an emergency off switch, and no other control. On its own that is too thin. Logs and an off switch act only after the fact; they control nothing in advance. An observer who approves nothing up front needs control to come from somewhere else.
+
+The levels also say how the human interacts, not what's at stake. Risk follows reversibility and reach more than difficulty: drafting can be free, while publishing and spending need checks and caps. And the certificates the paper proposes need a stand-in where nobody certifies a small project. A trial can serve: a fixed period, then a written decision that keeps the level or takes it away.
+
+# Policy beforehand, audit afterwards
+
+Per-action approval puts the human in every loop. The alternative is to move the human's judgement to two other points: rules agreed before the work, and records checked after it. This is close to the baseline practices in [Shavit et al., "Practices for Governing Agentic AI Systems" (OpenAI, 2023)](https://openai.com/index/practices-for-governing-agentic-ai-systems/): constrain the action space, require approval for high-stakes actions, make agent activity legible, attribute actions and keep agents interruptible.
+
+The policy works best kept short, saying who decides what, with the detail in linked documents that each have their own change rule. At MzansiData the calendar changes with the owner's OK in chat; budgets and caps only with the figure stated and recorded; experiment pass marks are fixed at approval. The decision log has no change rule, because it's a record. The split means a change to how posts are scheduled doesn't reopen the question of who may spend money.
 
 ```mermaid
 flowchart TD
     accTitle: How MzansiData's agents are governed
-    accDescr: Elroy sets the policy. Next to it sits a hard ceiling of actions that are always his: secrets, payments, IAM, production deploys and code merges. The policy points to linked documents: the operating model, the content calendar, budgets and caps, and the goals. The Claude agents work inside those documents to draft posts, build pages and plan spend. Everything goes through automated checks: figures traced to the source file, brand rules, nothing negative about named people, and spend caps. A pass publishes to the site, to social media through official APIs, or as an ad change. A fail or a doubtful item goes to Elroy for a yes, which is L4, and publishes only if he agrees. Everything is recorded: the action log, the append-only decision log, write-once decision memos locked for a year, and the forced-dips log. Elroy watches those records, the dashboard and a weekly digest at L5.
-    e1(["Elroy sets the policy"])
+    accDescr: The owner sets the policy. Next to it sits a hard ceiling of actions that always stay with the owner: secrets, payments, IAM, production deploys and code merges. The policy points to linked documents: the operating model, the content calendar, budgets and caps, and the goals. The Claude agents work inside those documents to draft posts, build pages and plan spend. Everything goes through automated checks: figures traced to the source file, brand rules, nothing negative about named people, and spend caps. A pass publishes to the site, to social media through official APIs, or as an ad change. A fail or a doubtful item goes to the owner for a yes, which is L4, and publishes only if the owner agrees. Everything is recorded: the action log, the append-only decision log, write-once decision memos locked for a year, and the forced-dips log. The owner watches those records, the dashboard and a weekly digest at L5.
+    e1(["Owner sets the policy"])
     pol["Policy<br/>who decides what"]
-    ceil["Always Elroy's<br/>secrets, payments, IAM,<br/>prod deploys, code merges"]
+    ceil["Always the owner's<br/>secrets, payments, IAM,<br/>prod deploys, code merges"]
     docs["Linked documents<br/>operating model, calendar,<br/>budgets and caps, goals"]
     agent["Claude agents<br/>draft, build, plan spend"]
     checks{"Checks<br/>figures traced to source,<br/>brand rules, caps"}
-    esc["Escalate to Elroy, L4<br/>doubtful or over a cap"]
+    esc["Escalate to owner, L4<br/>doubtful or over a cap"]
     pub["Publish<br/>site, social APIs, ads"]
     rec[("Records<br/>action log, decision log,<br/>write-once memos,<br/>forced dips")]
-    e2(["Elroy watches, L5<br/>dashboard, weekly digest"])
+    e2(["Owner watches, L5<br/>dashboard, weekly digest"])
     e1 --> pol
     pol -.- ceil
     pol --> docs --> agent --> checks
@@ -77,76 +85,68 @@ flowchart TD
 
 *Control before the work (policy and its linked documents), checks during it, and records after it that the agents can add to but not rewrite.*
 
-# 1. Social media posts
+# Automating the risky work safely
 
-**What runs without me.** Social posts go out through the platforms' official APIs, at most one strong post per channel per day, plus at most three replies a day on X. Posts follow the content calendar and only go out after the page they link to has passed its live check.
+The same pattern applies to each kind of work: decide in advance what may run alone, check every action against the policy before it takes effect, send doubtful items to a person, and record everything.
 
-**What makes it safe.**
+## Social media posts
 
-- *Official APIs only.* X, LinkedIn and Meta ban automated posting, liking and commenting through a browser. The agent never does it. Where a platform has no usable API, the channel is either off (our LinkedIn company page, for now) or gets a one-tap prompt on my phone (the WhatsApp Channel, once a week).
-- *A policy check before every post.* A small sender runs each post through the same checks: every figure, including the years and the numbers in the image's alt text, is traced to the source fields that travel with the post; the link points at the site; the length fits; no brand rule is hit; nothing negative is said about a named person or organisation; and the format is one we know. A pass publishes. A fail goes to me in Slack with the reasons.
-- *A doubtful list.* Some things always come to me: an election, party or social-issue claim in paid content; a number not traceable to a named source; a brand-rule hit or anything negative about a named person or organisation; a new format or channel; spend above a cap; any platform rejection or warning; and a new flagship topic that isn't on the calendar. A doubtful item publishes only with my yes. If I don't answer within 24 hours, it's dropped and logged, not published.
-- *An action log* of every post, which I can read at any time.
+**The principle.** Posting is public and hard to take back, so it should go only through channels the platform permits, behind an automatic check, with a narrow route for doubtful items.
 
-Two early incidents shaped this. A Facebook card was marked rejected, and the same text was published six minutes later anyway; the fix was a check that a gate decision can't be bypassed. And an automation tool recorded a post as "approved by Elroy" when the agent had clicked. A trail that names the wrong person is worse than none, so approvals now record who actually acted, with my words when the approval came from chat.
+- *Official APIs only.* X, LinkedIn and Meta ban automated posting, liking and commenting through a browser. Where a platform has no usable API, the channel is either off or gets a one-tap prompt to a person. MzansiData caps itself at one strong post per channel per day and three replies a day on X.
+- *A policy check before every post.* Every figure, including years and the numbers in the image's alt text, is traced to source fields that travel with the post; the link, length, brand rules and format are checked; nothing negative may be said about a named person or organisation. A pass publishes; a fail goes to the owner with the reasons.
+- *A doubtful list.* Political or social-issue claims in paid content, untraceable numbers, a new format or channel, spend above a cap, any platform warning and off-calendar flagship topics always need a yes. Unanswered within 24 hours, the item is dropped and logged, not published.
 
-# 2. Publishing content
+Two early incidents tested this. A Facebook card was marked rejected and published six minutes later anyway, so a gate decision now can't be bypassed. And an automation tool recorded a post as approved by the owner when the agent had clicked. A trail that names the wrong person is worse than none; approvals now record who actually acted.
 
-**What runs without me.** From 1 December, as a trial, posts on the agreed content calendar publish without a merge or approval from me. Agreeing the calendar is the approval.
+## Publishing content
 
-**What makes it safe.**
+**The principle.** Approving a plan can replace approving each item, provided the checks are independent and a person's comments can still land without blocking anything.
 
-- *Independent reviews and figure checks.* Each flagship goes to three reviewers that start from a fresh context: one for numbers, one for tone, one for fairness. Every figure is also checked against the publisher's own file. MzansiData uses primary sources only, so a number with no primary source doesn't get softened, it gets removed. That happened on the matric post this week: a sentence that no official document supported came out.
-- *A comment window that never blocks.* A flagship is ready on staging two working days before its slot, and I get one Slack message saying it's ready for comment and when it goes live. My replies are comments. Those that arrive in time are applied before publishing; later ones are fixed afterwards. Replying "hold" pauses the post. If I'm busy, nothing waits for me.
-- *Content merges itself; code doesn't.* At the slot, the content-only pull request merges itself and the post goes live, dated that day. Anything that changes functionality (code, workflows, infrastructure) goes in a separate pull request that a person merges, and that person is me. A post that needs a new chart type gets its code merged ahead of time, so the post itself stays content-only.
-- *Corrections within 24 hours,* noted on a public corrections page if a figure changes.
+- *Independent reviews.* Each flagship goes to three reviewers that start from a fresh context: numbers, tone and fairness. Every figure is checked against the publisher's own file. With a primary-sources-only rule, an unsupported number isn't softened; it's removed. One sentence on a schools post came out for exactly that reason.
+- *A comment window that never blocks.* Under a trial, agreeing the content calendar is the approval. A flagship is ready on staging two working days before its slot, with one message saying when it goes live. Comments in time are applied first, later ones afterwards, and "hold" pauses it.
+- *Content merges itself; code doesn't.* A content-only change publishes at its slot. Anything that changes functionality (code, workflows, infrastructure) goes in a separate change that a person merges.
+- *Corrections within 24 hours,* noted publicly if a figure changes.
 
-# 3. Costs and budgets
+## Costs and budgets
 
-**What runs without me.** Inside the caps, the agents can create, pause and swap ads and creatives, run recurring jobs and spend their AI budget without asking.
+**The principle.** Spending should be bounded by limits set beforehand and judged by one outcome, not approved line by line.
 
-**What makes it safe.**
+- *Caps set in advance* for each kind of spend: hosting, AI agents, data connectors and each ad platform. Above a cap, the agent stops and asks; near the AI budget it slows down and says so.
+- *One goal for paid work.* MzansiData judges all paid promotion on cost per confirmed paid email subscriber, across all channels together; cost per click is only a check against it. If that cost rises, the goal comes down, not the budget up.
+- *Experiments with pass marks.* An experiment may exceed the goal briefly, but needs a hypothesis, a pass mark, its own cap, an end date and a small share of total spend. It ends in a written decision: scale, change and retest once, or stop. A clear "no" counts as success; an inconclusive result is the failure.
+- *Budget changes leave a trail:* the owner's OK with the figure stated, recorded in the decision log and a memo.
 
-- *Caps set in advance.* There are monthly caps for each kind of spend: cloud hosting, AI API agents, a data connector and each ad platform. Above a cap, the rule is simple: stop and ask. At 80% of the AI budget the agents slow down and tell me.
-- *One goal for paid work.* All paid promotion is judged on a single number agreed for the year: R12 or less per confirmed paid email subscriber, across all channels together. Cost per click is only a check against that. If the cost per subscriber rises, we keep the budget and lower the subscriber goal. We don't spend more.
-- *Experiments with pass marks.* An experiment may run above the R12 goal for a short time, but it needs a hypothesis, a pass mark, its own spend cap and an end date, and all experiments together may use at most 15% of ad spend. On the end date there's a written decision: scale, change and retest once, or stop. A clear "no" counts as a success; an inconclusive result is the failure.
-- *Budget changes leave a trail.* A cap changes only with my explicit OK in chat with the figure stated. The change goes into the decision log and into a decision memo.
-- *A baseline before spending.* Paid ads are paused from 12 November to early December, to see what unpaid posting does on its own; the decision is due on 3 December.
+The earliest lesson came from a first policy draft in which the agent kept its own spending tally. A rule the agent enforces on itself is a promise, not a control. Where a platform allows it, the limit should sit in the platform too.
 
-The earliest lesson here came from the first draft of the policy, in which the agent kept its own spending tally. A rule the agent enforces on itself is a promise, not a control. Where a platform lets us, the limit should sit in the platform too.
+# Counting forced dips
 
-# Records the agents can't rewrite
+A useful rule for any L5 system: dropping to a lower level must always be possible, but never required. Each time the system makes the owner run a command, click a button or catch a mistake is a "forced dip", logged as a defect with a cause and a fix.
 
-Audit only helps if the records can be trusted. We keep three kinds:
+MzansiData's first week logged 31: sixteen steps the owner had to carry out, six agent errors to catch, four routine approvals policy could have covered, three legitimate L4 approvals and two things only the owner could see. Few were about agent ability. Most came from tool safety settings, platforms without an API, or setup only a person can do, and most now have a permanent fix: a pipeline instead of a command, an API instead of a click.
 
-- the **action log**, of every post, merge and spend;
-- the **decision log**, every decision I make, dated, with my words; entries are never edited, only corrected by a later entry;
-- **decision memos** for top-level decisions, such as a new policy version or a budget change, in cloud storage that is write-once and locked for a year. The agent can add a memo but can't overwrite, delete or even list them. Only I read them.
+The agent errors taught the most. One agent duplicated three Instagram posts because it relied on memory rather than reading the account first; agents now read recent posts before publishing. On an ad platform a "Next" button moved and the click landed on "Publish"; only a missing payment method stopped it. Clicks on a changing screen must target the element, not a position. And code changes handed over before their reviews finished, or out of order, were merged and broke. Now a change is handed over only once reviewed, green and checked on staging, in merge order.
 
-The honest gap is the action log: it's still written by the agent being audited. The next step is to compare it every month with the platforms' own records (the cloud provider's audit trail, the ad account's activity history, GitHub's own history), which the agent can't change.
+# Auditability
 
-# Counting the times I'm pulled down a level
+If records are to replace per-action approval, they must let someone who wasn't there check what happened. MzansiData keeps five, each answering a different question for an independent reviewer:
 
-The rule I'm most pleased with: dropping to a lower level must always be possible, but never required. Every time the system makes me run a command, click a button or catch a mistake, that's a "forced dip", and it's logged as a defect with a cause and a fix.
+- **Action log** of every post, merge and spend. *Verifies:* what the agents did, when and under which rule, and whether doubtful items went to a person. *Limit:* it is written by the agent being audited, so it shows what the agent reports, not necessarily all it did. The remedy is to reconcile it with records the agent can't change: the cloud provider's audit trail, the ad account's activity history, the code host's own history.
+- **Decision log**, append-only: every owner decision, dated, in the owner's words; entries are corrected only by later entries. *Verifies:* that each rule or cap an action relied on was actually agreed, and when. *Limit:* it records decisions, not whether they were wise.
+- **Decision memos** for top-level decisions such as a policy version or budget change, in write-once, object-locked storage for a year. The agent can add a memo but not overwrite, delete or list them. *Verifies:* the policy text in force on a given date, beyond the reach of later edits. *Limit:* write-once proves a memo wasn't changed, not that one was written for every decision.
+- **Forced-dips log.** *Verifies:* how often the system needed the human, and whether that is falling. *Limit:* it depends on dips being noticed and logged.
+- **Written experiment decisions.** *Verifies:* that each experiment had a pass mark set beforehand and ended in a decision, not a drift. *Limit:* the pass mark is only as good as the metric.
 
-In the first week, 1 to 8 November, I logged 31. Sixteen were steps I had to carry out myself. Six were agent errors I had to catch. Four were routine approvals that policy could have covered, three were consequential approvals (legitimate L4, logged to watch the volume), and two were things only I could see. Few were about the agents' ability. Most came from the coding tool's safety settings refusing a merge or a production change, from platforms without an API, or from setup only a person can do. Most now have a permanent fix, or one on the way: a pipeline instead of a command, an API instead of a click.
+Together these do what a click on "approve" did, more cheaply and more checkably. A reviewer can take any action, find the rule that allowed it in the decision log, confirm that rule's wording in a locked memo, and check the action against the platform's own history. Approval moves from every action to the rules.
 
-The agent errors are the most instructive. One duplicated three Instagram posts because it relied on memory rather than reading the account first; the rule now is to read recent posts before publishing. In another, a "Next" button on an ad platform moved and the click landed on "Publish". Only a missing payment method stopped it, which taught us that clicks on a changing screen must target the element, not a position. And this week the agent gave me links to two pull requests while their reviews were still running, which I merged, so the review fixes had to follow separately. Then it sent two related ones in separate messages, I merged them in the wrong order, and one broke. Both became rules: I only get a link once a pull request is reviewed, mergeable, green and checked on staging, and merge requests come as one short numbered list in merge order.
+# Principles that generalise
 
-# Where the framework fell short
+- Define the level by the human's role, for the whole system, with a short escalation list.
+- Treat L5 as needing policy beforehand and records afterwards, not just logs and an off switch.
+- Sort actions by reversibility and reach; keep a hard ceiling that never moves up.
+- Put limits in the platform, not only in the agent.
+- Count every forced dip as a defect and fix its cause.
+- Make records that an independent reviewer can trust, and reconcile the agent's own log with records it can't change.
+- Raise autonomy through trials that end in a written decision.
 
-The framework has been a good backbone, but practice showed gaps:
-
-- **L5 is too thin on its own.** Logs and an off switch control nothing in advance. Policy, caps, independent records and the forced-dips log are what make observing safe.
-- **The level belongs to the system, not each agent.** One stance with a short escalation list is far easier to run.
-- **Risk follows reversibility, not difficulty.** The levels describe how the human interacts, not what's at stake. We sort actions by how easily they can be undone and how far they reach. Drafting is free; publishing and spending are checked and capped.
-- **Some things never move up.** The hard ceiling stays with me, whatever the evidence.
-- **Certificates need a stand-in.** Nobody certifies a one-person project. Our stand-in is the trial: a fixed period and a written decision at the end that keeps the level or takes it away. Auto-publishing is on exactly that footing.
-
-Most of this is a small, concrete version of the baseline practices in [Shavit et al., "Practices for Governing Agentic AI Systems" (OpenAI, 2023)](https://openai.com/index/practices-for-governing-agentic-ai-systems/): constrain the action space, require approval for high-stakes actions, make agent activity legible, attribute actions and keep agents interruptible.
-
-# What's next
-
-The publishing trial starts on 1 December and ends with a written decision, like any other experiment. The paid-ads decision is due on 3 December. I'll keep logging forced dips and report the trend.
-
-None of this is finished, and some of it will turn out to be wrong. But the direction feels right. I approve rules, not tasks, and the evidence for each step up is written down where neither I nor the agents can quietly change it.
+None of this is finished, and some of it will turn out to be wrong. But approving rules rather than tasks, with the evidence written down, has held up so far.
